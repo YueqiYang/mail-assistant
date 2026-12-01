@@ -1,5 +1,7 @@
 # 邮件助手 / Mail Assistant
 
+**简体中文** | [English](README.en.md)
+
 Windows 邮件工作空间：整理 Gmail 待回复邮件、识别 Calendar / Tasks 待办、筛选文献推送，并使用已登录 Codex 进行工作聊天。
 
 当前源码版本：3.0.21。更新记录见 [CHANGELOG.md](CHANGELOG.md)。
@@ -15,7 +17,7 @@ python main.py --ui
 
 首次运行在设置中填写自己的 Google 邮箱、选择自己的 Google OAuth 桌面客户端配置并授权。Codex 使用自己的登录与账号额度。不要提交 config.json、runtime、accounts 或 OAuth 凭据。
 
-详细说明：[使用教程](使用教程.md)、[账户接入](账户登录与接入教程.md)。安装包请在 GitHub Releases 下载。
+详细说明：[使用教程](使用教程.md)、[账户接入](账户登录与接入教程.md)。安装包请在 GitHub Releases 查看对应版本；目前 3.0.21 仅提供源码，尚未构建该版本安装包。
 
 ## 数据与权限
 
