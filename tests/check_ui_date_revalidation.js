@@ -1,0 +1,32 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const nodes=new Map(),listeners={},registered={};
+function register(kind,fn,capture=false){(registered[kind]??=[]).push({fn,capture});listeners[kind]=async event=>{let stopped=false;event.stopImmediatePropagation=()=>stopped=true;for(const entry of [...registered[kind]].sort((a,b)=>Number(b.capture)-Number(a.capture))){await entry.fn(event);if(stopped)break;}};}
+const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',value:'',classList:{add(){},remove(){}},addEventListener(){}});return nodes.get(id)};
+const context=vm.createContext({document:{getElementById:node,addEventListener:register,querySelector:()=>node('query'),querySelectorAll:()=>[]},location:{search:'',hash:'#confirm'},history:{replaceState(){}},URLSearchParams,Intl,Date,fetch:()=>new Promise(()=>{}),setInterval(){},setTimeout(){},clearTimeout(){}});
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8'),context);
+const question={key:'q1',thread_version:'original',question:'需要核实 <日期>',action:{title:'提交内容'},source:{subject:'通知',gmail_url:'https://mail.google.com/mail/u/#all/thread1'}};
+vm.runInContext(`state={date_questions:[${JSON.stringify(question)}],calendar_pending:[],tasks_pending:[],uncertain_stars:0};renderConfirm();`,context);
+assert(node('content').innerHTML.includes('核对这一事项'));
+assert(node('content').innerHTML.includes('&lt;日期&gt;'));
+node('date-q1').value='2099-10-11';node('time-q1').value='15:00';
+vm.runInContext('renderConfirm()',context);
+assert(node('content').innerHTML.includes('value="2099-10-11"'));
+assert(node('content').innerHTML.includes('value="15:00"'));
+vm.runInContext(`globalThis.operations=[];action=async(name,data)=>{operations.push({name,data});return {status:'complete',notices:['核对完成']}};`,context);
+(async()=>{
+ await listeners.click({target:{closest:()=>({dataset:{action:'refresh-date',key:'q1'}})}});
+ assert.equal(vm.runInContext('operations.length',context),1);
+ assert.equal(vm.runInContext('operations[0].name',context),'resolve_date');
+ assert.equal(vm.runInContext('operations[0].data.refresh',context),true);
+ assert.equal(vm.runInContext('operations[0].data.thread_version',context),'original');
+ assert(node('content').innerHTML.includes('value="2099-10-11"'));
+ vm.runInContext(`state.date_questions[0].thread_version='updated';state.date_questions[0].revalidation={outcome:'changed'};state.date_questions[0].action.deadline='2099-10-12';state.date_questions[0].question='期限变为10月12日';renderConfirm();`,context);
+ assert(node('content').innerHTML.includes('value="2099-10-12"'));
+ assert(!node('content').innerHTML.includes('value="2099-10-11"'));
+ assert(!node('content').innerHTML.includes('value="15:00"'));
+ node('date-q1').value='';node('time-q1').value='';
+ await listeners.click({target:{closest:()=>({dataset:{action:'refresh-date',key:'q1'}})}});
+ assert.equal(vm.runInContext('operations.length',context),2);
+ assert.equal(vm.runInContext('operations[1].data.thread_version',context),'updated');
+ console.log('Targeted refresh, revision binding, escaped hints, preserved unchanged input and reset changed date verified.');
+})().catch(error=>{console.error(error);process.exitCode=1});

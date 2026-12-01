@@ -1,0 +1,35 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const nodes=new Map(),listeners={},registered={};
+function register(kind,fn,capture=false){(registered[kind]??=[]).push({fn,capture});listeners[kind]=async event=>{let stopped=false;event.stopImmediatePropagation=()=>stopped=true;for(const entry of [...registered[kind]].sort((a,b)=>Number(b.capture)-Number(a.capture))){await entry.fn(event);if(stopped)break;}};}
+const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',value:'',dataset:{},disabled:false,opened:false,querySelector(){return null},classList:{add(){},remove(){}},addEventListener(){},focus(){this.focused=true},showModal(){this.opened=true},close(){this.opened=false}});return nodes.get(id)};
+const context=vm.createContext({document:{getElementById:node,addEventListener:register,querySelector:()=>node('query'),querySelectorAll:()=>[]},location:{search:'',hash:'#confirm'},history:{replaceState(){}},URLSearchParams,Intl,Date,fetch:()=>new Promise(()=>{}),setInterval(){},setTimeout(){},clearTimeout(){}});
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8'),context);
+const card={id:'deadline:test',kind:'deadline',title:'<img src=x onerror=bad()>提交墙报',subtitle:'10月11日截止',details:'原通知 <script>bad</script>',subject:'会议通知',gmail_url:'https://mail.google.com/mail/u/0/#all/test',prompt:'核对提交内容',read_at:'2026-10-09T04:00:00Z'};
+vm.runInContext(`state={work_hints:${JSON.stringify([card])},chat_messages:[],chat_history:{current_id:'draft'},chat_context:{}};`,context);
+let html=vm.runInContext('workHintsMarkup()',context);
+assert(html.includes('work-hints-panel" open')&&html.includes('&lt;img'));
+assert(!html.includes('<img')&&!html.includes('<script>'));
+vm.runInContext(`showWorkHint('deadline:test')`,context);
+assert(nodes.get('work-hint-dialog').opened);
+assert(nodes.get('work-hint-details').innerHTML.includes('&lt;script&gt;'));
+node('chat-input').value='保留我的草稿';
+vm.runInContext(`page='chat';globalThis.operations=[];action=async(name,data)=>{operations.push({name,data});return {prompt:'核对提交内容'}};renderChat=()=>{document.getElementById('chat-input').value=chatDraft;};`,context);
+(async()=>{
+ await listeners.click({target:{closest:()=>({dataset:{action:'hint-discuss'}})}});
+ assert.equal(vm.runInContext('operations.length',context),1);
+ assert.equal(vm.runInContext('operations[0].name',context),'hint_context');
+ assert.equal(vm.runInContext('chatDraft',context),'保留我的草稿\n\n核对提交内容');
+ assert(!nodes.get('work-hint-dialog').opened);
+ const bannerState={version:'2.2.3',account:'test',health:{google:true},scheduler_enabled:true,date_questions:[],calendar_pending:[],tasks_pending:[],uncertain_stars:0,active:{id:'job',progress:'读取邮件',started_at:Date.now()/1000},scan_control:{id:'scan-only',requested:false},chat_messages:[]};
+ vm.runInContext(`page='confirm';state=${JSON.stringify(bannerState)};drawChrome();globalThis.requests=[];api=async(path,data)=>{requests.push({path,data});return {status:'stopping'}};refresh=async()=>{};busy=true;`,context);
+ assert(nodes.get('operation-banner').innerHTML.includes('停止检查'));
+ const button={dataset:{action:'stop-scan',scan:'scan-only'}};
+ await listeners.click({target:{closest:()=>button}});
+ assert.equal(vm.runInContext('requests[0].path',context),'/api/stop-scan');
+ assert.equal(vm.runInContext('requests[0].data.id',context),'scan-only');
+ assert(button.disabled&&button.textContent==='正在停止…');
+ assert.equal(vm.runInContext('operations.length',context),1);
+ vm.runInContext(`state.pending_catchup={reason:'user_stopped',branches:['literature'],ranges:{literature:{from:'2026-10-08T01:00:00Z',to:'2026-10-09T01:00:00Z'}}};state.active=null;renderConfirm();`,context);
+ assert(nodes.get('content').innerHTML.includes('继续检查'));
+ console.log('Hint escaping, source details, draft preservation, no auto-send, stopping while busy and resume entry verified.');
+})().catch(error=>{console.error(error);process.exitCode=1});

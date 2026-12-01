@@ -1,0 +1,9 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const source=fs.readFileSync(require('path').join(__dirname,'../web/app.js'),'utf8');
+const selected=source.split('\n').filter(line=>/^function (accountMarkup|resetAccountUi)\(/.test(line));
+const context={state:{account:'a"<script>bad</script>@example.com',health:{},account_setup:{needs_setup:true,known_accounts:['"><script>bad</script>']}},busy:false,esc:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),dateLabel:()=>'-',agenda:{private:true},agendaPeriod:'week',starred:{private:true},mails:['private'],selectedThreads:new Set(['private']),conversationDrafts:new Map([['one','private']]),dateDrafts:new Map([['one','private']]),renderedDateVersions:new Map([['one','private']]),chatDraft:'private',pendingChat:'private',preferencesDraft:{},searchText:'private',starSearch:'private'};
+vm.createContext(context);vm.runInContext(selected.join('\n'),context);
+let markup=context.accountMarkup();assert(!markup.includes('<script>bad'));assert(markup.includes('&lt;script&gt;'));assert(markup.includes('首次')===false);assert(markup.includes(' open'));assert(markup.includes('data-action="account-guide"'));assert(markup.includes('后台计划'));
+context.state.health={google:true,calendar:true,tasks:true,codex:true,model_verified:true};context.state.account_setup={codex_found:true,google_config_selected:true};markup=context.accountMarkup();assert(!/data-action="enable" disabled/.test(markup));
+context.resetAccountUi();assert.equal(context.agenda,null);assert.equal(context.starred,null);assert.equal(context.chatDraft,'');assert.equal(context.mails.length,0);assert.equal(context.selectedThreads.size,0);assert.equal(context.conversationDrafts.size,0);
+console.log('Account setup escaping, connection gating, guide entry and context reset verified.');

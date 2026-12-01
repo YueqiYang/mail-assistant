@@ -1,0 +1,10 @@
+runtime/
+accounts/
+config.json
+backups/
+__pycache__/
+*.pyc
+client_secret*.json
+credentials.json
+token*.json
+.pytest_cache/

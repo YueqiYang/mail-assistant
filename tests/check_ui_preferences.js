@@ -1,0 +1,20 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const code=fs.readFileSync(require('path').join(__dirname,'../web/app.js'),'utf8');
+const selected=code.split('\n').filter(line=>/^function (preferencesMarkup|readPreferencesForm|applyTheme|scheduleLabel)\(/.test(line)||line.startsWith('const preferenceBranches='));
+const p={theme:'dark',research_keywords:['<script>bad</script>','HPA axis'],scan_filtered_senders:['postmaster','@linkedin.com','<unsafe>'],schedules:{}};
+for(const b of ['star_check','daily_scan','literature'])p.schedules[b]={enabled:true,frequency:'daily',times:['09:00','14:00'],weekdays:[0,4],interval_days:3};
+const elements={};for(const [b,s]of Object.entries(p.schedules)){elements[`[data-pref-enabled="${b}"]`]={checked:b!=='star_check'};elements[`[data-pref-frequency="${b}"]`]={value:b==='daily_scan'?'weekly':'daily'};elements[`[data-pref-interval="${b}"]`]={value:3};}
+elements['[name="assistant-theme"]:checked']={value:'system'};
+const doc={documentElement:{dataset:{}},querySelector:key=>elements[key],querySelectorAll:key=>key.includes('data-pref-time')?[{value:'08:30'},{value:'20:10'}]:[{value:'0'},{value:'4'}],getElementById:id=>({checked:id==='literature-source-zotero',value:id==='scan-filtered-senders'?'postmaster\n@linkedin.com\nignore@lab.org':'HPA axis\nfluorescent proteins'})};
+const ctx={state:{preferences:p},preferencesDraft:null,busy:false,document:doc,window:{matchMedia:()=>({matches:true})},localStorage:{setItem:(k,v)=>ctx.stored=v},esc:value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))};
+vm.createContext(ctx);vm.runInContext(selected.join('\n'),ctx);
+const markup=ctx.preferencesMarkup();assert(markup.includes('&lt;script&gt;'));assert(!markup.includes('<script>bad'));
+assert(markup.includes('type="time"'));assert(markup.includes('每隔若干天'));assert(markup.includes('保存设置'));
+assert(markup.includes('id="scan-filtered-senders"')&&markup.includes('&lt;unsafe&gt;')&&!markup.includes('<unsafe>'));
+assert(markup.includes('本地 Zotero Feeds')&&markup.includes('id="zotero-database"'));
+const payload=ctx.readPreferencesForm();assert.equal(payload.literature_sources.zotero,true);assert.equal(payload.literature_sources.email,false);assert(!payload.schedules.star_check.enabled);assert.equal(payload.schedules.daily_scan.frequency,'weekly');assert.deepEqual(Array.from(payload.schedules.daily_scan.times),['08:30','20:10']);assert.deepEqual(Array.from(payload.research_keywords),['HPA axis','fluorescent proteins']);
+assert.deepEqual(Array.from(payload.scan_filtered_senders),['postmaster','@linkedin.com','ignore@lab.org']);
+ctx.applyTheme('system',false);assert.equal(doc.documentElement.dataset.theme,'dark');assert(!ctx.stored);
+ctx.applyTheme('light');assert.equal(doc.documentElement.dataset.theme,'light');assert.equal(ctx.stored,'light');
+assert.equal(ctx.scheduleLabel('star_check'),'每天 09:00 / 14:00');
+console.log('Preference form escaping, independent schedule payloads, research directions and saved/preview theme behavior verified.');

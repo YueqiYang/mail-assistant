@@ -1,0 +1,17 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',open:false,classList:{add(){},remove(){}},addEventListener(){}});return nodes.get(id);};
+const context=vm.createContext({document:{getElementById:node,addEventListener(){},querySelector:()=>node('query'),querySelectorAll:()=>[]},location:{search:'',hash:'#chat'},history:{replaceState(){}},URLSearchParams,Intl,Date,fetch:()=>new Promise(()=>{}),setInterval(){},setTimeout(){},clearTimeout(){}});
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8'),context);
+vm.runInContext(`state={chat_context:{},chat_messages:[{role:'assistant',content:'Earlier conversation'}],chat_settings:{model:'',effort:'',name:'跟随账号默认模型',models:[],effort_names:{}}};chatHistoryStatus=()=>'';syncChatPlanDialog=()=>{};chatPlanLauncherMarkup=()=>'';workHintsMarkup=()=>'';renderChat();`,context);
+let html=node('content').innerHTML;
+assert(html.indexOf('composer-wrap')<html.indexOf('chat-model-controls'));
+assert(html.indexOf('chat-model-controls')<html.indexOf('id="chat-input"'));
+assert.equal((html.match(/id="chat-model"/g)||[]).length,1);
+assert(html.includes('跟随账号默认模型'));
+vm.runInContext(`accountMarkup=()=>'';cloudSyncMarkup=()=>'';preferencesMarkup=()=>'';storageMarkup=()=>'';aboutMarkup=()=>'';renderSettings();`,context);
+html=node('content').innerHTML;
+assert(html.includes('id="model-settings"'));
+assert(html.includes('模型设置'));
+assert.equal((html.match(/id="chat-model"/g)||[]).length,1);
+assert(html.includes('data-action="refresh-chat-models"'));
+console.log('Model controls are adjacent to the composer and independently visible in Settings');
